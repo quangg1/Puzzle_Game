@@ -54,6 +54,8 @@ function buoc(man, tt, huong) {
     sau.set(`${x},${y}`, h);           // hai tia về cùng ô thì nhập làm một
   }
 
+  const nhap = sau.size < tt.tia.length;   // hai tia về cùng một ô: mất một tia, không lấy lại được
+
   // 2. chẻ ở ngạnh, theo hướng tia ĐANG chạy chứ không theo phím bấm
   const nganh = new Set(tt.nganh);
   const noAt = [];
@@ -71,11 +73,13 @@ function buoc(man, tt, huong) {
   }
 
   const tia = [...sau.keys()];
-  if (tia.slice().sort().join('|') === [...tt.tia].slice().sort().join('|') && !noAt.length) return null;
+  if (tia.slice().sort().join('|') === [...tt.tia].slice().sort().join('|') && !noAt.length)
+    return { tt, bao: 'Tia bị tường chắn, không nhúc nhích.', loai: 'ket' };
 
   const chau = man.lay('X').map((p) => p.join(','));
   const thang = tia.length === chau.length && chau.every((c) => sau.has(c));
-  return { tt: { tia, nganh, luc: performance.now(), noAt }, thang };
+  const bao = nhap && !thang ? 'Hai tia nhập làm một — không tách lại được.' : '';
+  return { tt: { tia, nganh, luc: performance.now(), noAt }, thang, bao, loai: bao ? 'ket' : '' };
 }
 
 const toa = (k) => k.split(',').map(Number);
@@ -238,6 +242,8 @@ function ve(ctx, man, tt, g, phu) {
 
 export default {
   ten: 'Tia Sét',
+  // đếm tia / chấu: thấy ngay khi hai tia nhập làm một (tia ít hơn chấu thì không thể thắng nếu không còn ngạnh để chẻ)
+  tin: (man, tt) => `Tia ${tt.tia.length} / chấu ${man.lay('X').length}`,
   goi: 'Một phím điều khiển mọi tia cùng lúc. Chạm ngạnh chữ Y là tách làm đôi, ngạnh cháy hết sau một lần. Gương bẻ tia 90 độ và dùng được mãi. Phủ kín các chấu thu.',
   tyLe: .66,
   mau: { chinh: DIEN, nen: NEN, phu: CHAU },

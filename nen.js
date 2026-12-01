@@ -256,9 +256,62 @@ function taoBui() {
   };
 }
 
+// ── lưu tiến độ ─────────────────────────────────────────────────────────────
+// MỘT khoá localStorage, có version. Mọi truy cập bọc try/catch: Safari chế độ
+// riêng tư, trình duyệt chặn cookie, hay đầy bộ nhớ đều ném lỗi — mất lưu thì
+// chấp nhận, vỡ game thì không.
+//   bcc.v1 = { v: 1, <khoaGame>: { cur: <màn đang chơi, 0-based>,
+//                                   done: { "<số màn 1-based>": { n, par, t } } } }
+// Màn k (0-based) chơi được khi k = 0 hoặc đã xong màn k (1-based) ngay trước nó.
+const KHOA_LUU = 'bcc.v1';
+function docLuu() {
+  try {
+    const o = JSON.parse(localStorage.getItem(KHOA_LUU));
+    if (o && o.v === 1 && typeof o === 'object') return o;
+  } catch { /* không có localStorage, hoặc JSON hỏng: coi như chưa lưu gì */ }
+  return { v: 1 };
+}
+function ghiLuu(o) {
+  try { localStorage.setItem(KHOA_LUU, JSON.stringify(o)); } catch { /* đầy, hoặc bị chặn */ }
+}
+function luuGame(o, k) {
+  const g = o[k] && typeof o[k] === 'object' ? o[k] : {};
+  if (!g.done || typeof g.done !== 'object') g.done = {};
+  if (!Number.isInteger(g.cur) || g.cur < 0) g.cur = 0;
+  return (o[k] = g);
+}
+
+// 3 sao: đúng par hoặc ít hơn · 2 sao: tới 1,5 lần par · còn lại 1 sao
+export const saoTheoPar = (n, par) => (n <= par ? 3 : n <= Math.ceil(par * 1.5) ? 2 : 1);
+
+// ── việc nặng chạy ở Worker (worker-giai.js) ────────────────────────────────
+// Một Worker dùng chung. Không tạo được (file://, trình duyệt cũ) thì mọi câu hỏi
+// trả null và game vẫn chơi bình thường, chỉ mất gợi ý / báo bí / par.
+let wk = null, wkHong = false, wkId = 0;
+const wkCho = new Map();
+function hoi(msg) {
+  if (!wk && !wkHong) {
+    try {
+      wk = new Worker(new URL('./worker-giai.js', import.meta.url), { type: 'module' });
+      wk.onmessage = ({ data }) => { wkCho.get(data.id)?.(data.loi ? null : data); wkCho.delete(data.id); };
+      wk.onerror = () => {
+        wkHong = true; wk = null;
+        for (const ok of wkCho.values()) ok(null);
+        wkCho.clear();
+      };
+    } catch { wkHong = true; }
+  }
+  if (!wk) return Promise.resolve(null);
+  return new Promise((ok) => { const id = ++wkId; wkCho.set(id, ok); wk.postMessage({ ...msg, id }); });
+}
+
+const MUI = { len: '↑', xuong: '↓', trai: '←', phai: '→' };
+const CHU_HUONG = { len: 'lên', xuong: 'xuống', trai: 'sang trái', phai: 'sang phải' };
+
 // ── vòng chạy ───────────────────────────────────────────────────────────────
-// game = { ten, goi, mau, MAN, batDau(man), buoc(man,tt,huong)->{tt,thang}|null,
-//          ve(ctx, man, tt, g, phu), tyLe? }
+// game = { ten, goi, mau, MAN, batDau(man), buoc(man,tt,huong)->{tt,thang,bao?,loai?},
+//          ve(ctx, man, tt, g, phu), tyLe?, tin?(man, tt) }
+// buoc() KHÔNG trả null: nước bị chặn trả { tt (nguyên), bao } để trang báo lý do.
 // phu = { W, H, nay, truoc, p, bui, rung(manh), van(khoa, veNen) }
 export function chay(hop, game) {
   const khung = hop.querySelector('canvas');
@@ -266,31 +319,95 @@ export function chay(hop, game) {
   const elTen = hop.querySelector('[data-ten]');
   const elSo = hop.querySelector('[data-so]');
   const elBao = hop.querySelector('[data-bao]');
+  const khoaGame = hop.dataset.san;
+
+  // dòng thông tin (vd. đếm tia) và bảng kết quả khi thắng, dựng bằng code
+  const elTin = document.createElement('p');
+  elTin.className = 'tin';
+  khung.after(elTin);
+  const elKq = document.createElement('div');
+  elKq.className = 'kq';
+  elKq.hidden = true;
+  elKq.innerHTML = '<p class="kq-sao" data-sao></p><p class="kq-nuoc" data-nuoc></p>'
+    + '<div class="kq-nut"><button class="nut" type="button" data-tiep></button>'
+    + '<button class="nut" type="button" data-choilai>Chơi lại</button></div>';
+  elBao.after(elKq);
+  const elSao = elKq.querySelector('[data-sao]');
+  const elNuoc = elKq.querySelector('[data-nuoc]');
+  const elTiep = elKq.querySelector('[data-tiep]');
 
   let soMan = 0, man, tt, lichSu = [], xong = false, tl = 1;
   let truoc = null, batDauChuyen = -1e9, lanTruoc = performance.now();
   let huongCuoi = 'xuong', lucMoMan = performance.now();
   let rungLuc = -1e9, rungManh = 0;
+  let baoHienTai = '', loaiHienTai = '';
   const bui = taoBui();
   const van = khoVan();
+  const kho = game.MAN.length;
+
+  // ── tiến độ ──
+  const daXong = (k0) => !!luuGame(docLuu(), khoaGame).done[String(k0 + 1)];
+  const moKhoa = (k0) => k0 === 0 || daXong(k0 - 1);
+  function manToiDa() { let k = 0; while (k + 1 < kho && moKhoa(k + 1)) k++; return k; }
+  function luuCur() {
+    const o = docLuu();
+    luuGame(o, khoaGame).cur = soMan;
+    ghiLuu(o);
+  }
+
+  // par = độ dài lời giải ngắn nhất, hỏi Worker một lần cho mỗi màn
+  const parCache = new Map();
+  function layPar(k0) {
+    if (!parCache.has(k0)) parCache.set(k0, hoi({ op: 'par', game: khoaGame, man: k0 }).then((r) => r?.n ?? null));
+    return parCache.get(k0);
+  }
 
   function moMan(n) {
-    soMan = (n + game.MAN.length) % game.MAN.length;
+    soMan = (n + kho) % kho;
     man = docMan(game.MAN[soMan].o);
     tt = game.batDau(man);
     lichSu = [];
     xong = false;
+    elKq.hidden = true;
     truoc = null;
     huongCuoi = 'xuong';
     lucMoMan = performance.now();
     bui.xoa();
     bao('');
+    capNhatTin();
+    luuCur();
+    layPar(soMan);
+    hop.dispatchEvent(new CustomEvent('doiman', { detail: { so: soMan + 1 } }));
     doCo();
   }
 
+  // đổi màn do người chơi bấm: chỉ tới được màn đã mở khoá
+  function dich(n) {
+    const k = (n + kho) % kho;
+    if (!moKhoa(k)) { bao(`Màn ${k + 1} chưa mở: xong màn ${k} trước đã.`, 'ket'); rung(.5); return false; }
+    moMan(k);
+    return true;
+  }
+
+  // mở theo số màn 1-based (từ hash). Màn chưa mở thì về màn xa nhất đã mở.
+  function moSo(n1) {
+    const k = Math.trunc(n1) - 1;
+    if (!(k >= 0 && k < kho)) return false;
+    if (moKhoa(k)) { moMan(k); return true; }
+    const toiDa = manToiDa();
+    moMan(toiDa);
+    bao(`Màn ${k + 1} chưa mở. Đang ở màn ${toiDa + 1}.`, 'ket');
+    return false;
+  }
+
   function bao(chu, loai = '') {
+    baoHienTai = chu; loaiHienTai = loai;
     elBao.textContent = chu;
     elBao.className = `bao ${loai}`;
+  }
+
+  function capNhatTin() {
+    elTin.textContent = game.tin && man ? game.tin(man, tt) : '';
   }
 
   function doCo() {
@@ -334,7 +451,7 @@ export function chay(hop, game) {
     });
     bui.chay(ctx, itDong ? 0 : dt);
     ctx.setTransform(tl, 0, 0, tl, 0, 0);
-    if (elSo) elSo.textContent = `màn ${soMan + 1}/${game.MAN.length}`;
+    if (elSo) elSo.textContent = `màn ${soMan + 1}/${kho}`;
   }
 
   // Hoạt ảnh CHỈ để nhìn — trạng thái đã xong trước khi nó chạy, nên rAF có
@@ -348,31 +465,86 @@ export function chay(hop, game) {
   function chuyen(tuTT) { truoc = tuTT; batDauChuyen = performance.now(); }
 
   function di(huong) {
-    if (xong) { moMan(soMan + 1); return; }
+    if (xong) return;                                // màn đã thắng: dùng nút "Màn kế" / "Chơi lại"
     const kq = game.buoc(man, tt, huong);
     if (!kq) return;
-    if (kq.tt === tt) { bao(kq.bao ?? '', kq.loai ?? ''); rung(.5); doBi(); ve(); return; }
+    if (kq.tt === tt) {                              // bị chặn: nói lý do, KHÔNG dò bí (trạng thái không đổi)
+      bao(kq.bao || 'Không đi được hướng đó.', kq.loai || 'ket');
+      rung(.5);
+      ve();
+      return;
+    }
     lichSu.push(tt);
     huongCuoi = huong;
     chuyen(tt);
     tt = kq.tt;
     bao(kq.bao ?? '', kq.loai ?? '');
-    if (kq.thang) {
-      xong = true;
-      bao(soMan + 1 < game.MAN.length ? 'Qua màn — bấm phím bất kỳ' : 'Hết màn — bấm phím bất kỳ', 'thang');
-    } else doBi();
+    capNhatTin();
+    if (kq.thang) { xong = true; hienThang(); } else doBi();
     ve();
   }
 
-  // Dò sau khi vẽ xong nước vừa đi, để phím không bị khựng. Trạng thái đã đổi
-  // trong lúc chờ thì bỏ — kết quả cũ không còn đúng.
+  // ── màn thắng: số nước, so với par, 1–3 sao, nút Màn kế / Chơi lại ──
+  function hienThang() {
+    const n = lichSu.length, k = soMan;
+    const o = docLuu(), g = luuGame(o, khoaGame), cu = g.done[String(k + 1)];
+    g.done[String(k + 1)] = { n: cu && cu.n < n ? cu.n : n, par: cu?.par ?? null, t: Math.floor(Date.now() / 1000) };
+    ghiLuu(o);
+
+    const cuoi = k + 1 >= kho;
+    bao(cuoi ? 'Hết màn!' : 'Qua màn!', 'thang');
+    elTiep.textContent = cuoi ? 'Về màn 1' : 'Màn kế →';
+    const hien = (par) => {
+      if (par == null) { elSao.textContent = ''; elNuoc.textContent = `Xong trong ${n} nước.`; }
+      else {
+        const s = saoTheoPar(n, par);
+        elSao.textContent = '★'.repeat(s) + '☆'.repeat(3 - s);
+        elSao.setAttribute('aria-label', `${s} sao`);
+        elNuoc.textContent = `Xong trong ${n} nước · par ${par}`;
+      }
+    };
+    hien(null);
+    elKq.hidden = false;
+    layPar(k).then((par) => {
+      if (par == null) return;
+      const o2 = docLuu(), e = luuGame(o2, khoaGame).done[String(k + 1)];
+      if (e) { e.par = par; ghiLuu(o2); }
+      if (xong && soMan === k) hien(par);
+    });
+  }
+
+  // Dò "đã bí chưa" ở Worker, sau mỗi nước ĐI ĐƯỢC. Chỉ giữ một câu hỏi đang chạy;
+  // nếu trạng thái đã đổi khi nó về thì hỏi lại cho trạng thái mới (kết quả cũ bỏ).
+  let doDang = false;
   function doBi() {
+    if (doDang) return;
+    doDang = true;
     const dang = tt;
-    setTimeout(() => {
-      if (tt !== dang || xong) return;
-      if (conDuongThang(game, man, dang) === false)
-        bao('Bí rồi: không còn đường thắng. Lùi (Z) hoặc chơi lại (R).', 'ket');
-    }, 0);
+    hoi({ op: 'con', game: khoaGame, man: soMan, tt: dang }).then((r) => {
+      doDang = false;
+      if (xong) return;
+      if (tt !== dang) { doBi(); return; }
+      if (!r) return;                                // Worker không chạy được: im lặng
+      const dau = loaiHienTai === 'ket' && baoHienTai ? `${baoHienTai} ` : '';
+      if (r.kq === false) bao(`${dau}Bí rồi: không còn đường thắng. Lùi (Z) hoặc chơi lại (R).`, 'ket');
+      else if (r.kq === null) bao(`${dau}Chưa chắc còn đường thắng hay không: màn quá lớn để dò hết.`, 'ket');
+    });
+  }
+
+  // Gợi ý: nước đầu của lời giải ngắn nhất TỪ TRẠNG THÁI HIỆN TẠI (dùng lại BFS của bộ giải).
+  let dangGoiY = false;
+  async function goiY() {
+    if (xong || dangGoiY) return;
+    dangGoiY = true;
+    bao('Đang tìm gợi ý…');
+    const dang = tt, k = soMan;
+    const r = await hoi({ op: 'goiy', game: khoaGame, man: k, tt: dang });
+    dangGoiY = false;
+    if (tt !== dang || soMan !== k || xong) return;  // người chơi đã đi tiếp, bỏ kết quả cũ
+    if (!r) bao('Chưa tính được gợi ý trên trình duyệt này.', 'ket');
+    else if (r.huong) bao(`Gợi ý: đi ${CHU_HUONG[r.huong]} (${MUI[r.huong]}).`);
+    else if (r.trang === 'qua') bao('Chưa chắc: màn quá lớn để tìm gợi ý.', 'ket');
+    else bao('Bí rồi: không còn đường thắng. Lùi (Z) hoặc chơi lại (R).', 'ket');
   }
 
   function lui() {
@@ -380,6 +552,7 @@ export function chay(hop, game) {
     chuyen(tt);
     tt = lichSu.pop();
     bao('');
+    capNhatTin();
     doBi();
     ve();
   }
@@ -391,40 +564,48 @@ export function chay(hop, game) {
 
   function phim(e) {
     if (!hop.classList.contains('dang-choi')) return;
+    // Ctrl/Cmd/Alt + phím là của trình duyệt (Ctrl+D, Ctrl+R, Ctrl+S, Alt+←…): không đụng tới
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const h = PHIM[k];
     if (h) { e.preventDefault(); di(h); return; }
     if (k === 'z' || k === 'u') lui();
     else if (k === 'r') moMan(soMan);
-    else if (k === 'n') moMan(soMan + 1);
-    else if (k === 'p') moMan(soMan - 1);
-    else if (xong) moMan(soMan + 1);
+    else if (k === 'n') dich(soMan + 1);
+    else if (k === 'p') dich(soMan - 1);
+    else if (k === 'h') goiY();
+    else if (xong && k === 'Enter' && e.target.tagName !== 'BUTTON') dich(soMan + 1);
   }
   addEventListener('keydown', phim);
 
   let cham = null;
   khung.addEventListener('pointerdown', (e) => { cham = [e.clientX, e.clientY]; });
   khung.addEventListener('pointerup', (e) => {
-    if (xong) { moMan(soMan + 1); cham = null; return; }
     if (!cham) return;
     const dx = e.clientX - cham[0], dy = e.clientY - cham[1];
     cham = null;
+    if (xong) return;                                // chạm canvas sau khi thắng KHÔNG nhảy màn
     if (Math.hypot(dx, dy) < 22) return;
     di(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'phai' : 'trai') : dy > 0 ? 'xuong' : 'len');
   });
+
+  elTiep.addEventListener('click', () => dich(soMan + 1));
+  elKq.querySelector('[data-choilai]').addEventListener('click', () => moMan(soMan));
 
   for (const nut of hop.querySelectorAll('[data-lam]')) {
     nut.addEventListener('click', () => {
       const v = nut.dataset.lam;
       if (v === 'lui') lui();
       else if (v === 'lai') moMan(soMan);
-      else if (v === 'sau') moMan(soMan + 1);
-      else if (v === 'truoc') moMan(soMan - 1);
+      else if (v === 'sau') dich(soMan + 1);
+      else if (v === 'truoc') dich(soMan - 1);
+      else if (v === 'goiy') goiY();
     });
   }
 
   if (elTen) elTen.textContent = game.ten;
   new ResizeObserver(doCo).observe(khung);
-  moMan(0);
-  return { moMan, doCo };
+  const cur = luuGame(docLuu(), khoaGame).cur;
+  moMan(cur < kho && moKhoa(cur) ? cur : manToiDa());
+  return { moMan, moSo, doCo, hienTai: () => soMan + 1 };
 }

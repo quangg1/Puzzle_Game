@@ -171,6 +171,12 @@
   }
   .bao.ket { color: #e08a63; }
   .bao.thang { color: var(--sac); }
+  .tin { margin: .4rem auto 0; max-width: 62ch; min-height: 1.4em; font: 500 .9em/1.4 var(--may); color: var(--mo); letter-spacing: .06em; }
+  .kq { margin: .6rem auto 0; max-width: 62ch; }
+  .kq[hidden] { display: none; }
+  .kq-sao { margin: 0; font-size: 2rem; letter-spacing: .25em; color: var(--sac); min-height: 1.2em; }
+  .kq-nuoc { margin: .2rem 0 0; color: var(--muc); }
+  .kq-nut { display: flex; gap: .55rem; flex-wrap: wrap; margin-top: .8rem; }
 
   .dieu { display: flex; gap: .55rem; flex-wrap: wrap; margin: 1.5rem auto 0; max-width: 62ch; }
   button.nut {
@@ -275,11 +281,14 @@ const NUT = [
   ['lai', 'Chơi lại màn này', 'làm lại'],
   ['truoc', 'Màn trước', '← màn'],
   ['sau', 'Màn sau', 'màn →'],
+  ['goiy', 'Gợi ý một nước', 'gợi ý'],
 ];
 
 const so = document.getElementById('so');
 const chiMuc = document.getElementById('chi-muc');
 const clip = [];
+const ctrl = {};          // khoa game -> { moSo, hienTai, ... } do chay() trả về
+let dangMo = null;
 
 const kep = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -398,7 +407,7 @@ GAME.forEach((m, i) => {
       <span class="sieu may"><span>${m.g.MAN.length} màn</span><b>${m.nhan}</b></span>
     </span>
     <span class="tam"><canvas aria-hidden="true"></canvas><span class="vao-mui may">chơi →</span></span>`;
-  muc.addEventListener('click', () => mo(m.khoa));
+  muc.addEventListener('click', () => { location.hash = m.khoa; });
   so.appendChild(muc);
   clip.push({ cv: muc.querySelector('canvas'), m });
 
@@ -414,7 +423,11 @@ GAME.forEach((m, i) => {
   }
   const phim = document.createElement('p');
   phim.className = 'phim';
-  phim.innerHTML = '<kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> hoặc vuốt &nbsp; <kbd>Z</kbd> lùi &nbsp; <kbd>R</kbd> làm lại';
+  // Thùng Hàng chỉ có trái/phải; ba game kia dùng cả bốn hướng
+  const huongPhim = m.khoa === 'xoay'
+    ? '<kbd>←</kbd> <kbd>→</kbd> hoặc vuốt ngang'
+    : '<kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> hoặc vuốt';
+  phim.innerHTML = huongPhim + ' &nbsp; <kbd>Z</kbd> lùi &nbsp; <kbd>R</kbd> làm lại &nbsp; <kbd>H</kbd> gợi ý';
   san.appendChild(phim);
 
   // vạch tiến độ: bám theo dòng "màn n/10" mà nền tự cập nhật
@@ -429,7 +442,11 @@ GAME.forEach((m, i) => {
     });
   }).observe(elSo, { childList: true, characterData: true, subtree: true });
 
-  chay(san, m.g);
+  ctrl[m.khoa] = chay(san, m.g);
+  // đổi màn thì ghi số màn (1-based) vào hash, không thêm mục lịch sử
+  san.addEventListener('doiman', (e) => {
+    if (dangMo === m.khoa) history.replaceState(null, '', `#${m.khoa}/${e.detail.so}`);
+  });
 });
 
 const g = (k, v) => document.documentElement.style.setProperty(k, v);
@@ -440,32 +457,45 @@ function matMau(m) {
 
 function mo(khoa) {
   const m = GAME.find((x) => x.khoa === khoa);
+  dangMo = khoa;
   chiMuc.style.display = 'none';
   document.body.classList.add('dang-choi');
   for (const s of document.querySelectorAll('.san')) s.classList.toggle('dang-choi', s.dataset.san === khoa);
   matMau(m);
-  location.hash = khoa;
   scrollTo(0, 0);
   document.querySelector(`[data-san="${khoa}"] canvas`)?.focus?.();
 }
 function dong() {
+  dangMo = null;
   chiMuc.style.display = '';
   document.body.classList.remove('dang-choi');
   for (const s of document.querySelectorAll('.san')) s.classList.remove('dang-choi');
   matMau(null);
-  location.hash = '';
   scrollTo(0, 0);
 }
-document.getElementById('ve-chi-muc').addEventListener('click', dong);
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('dang-choi')) dong(); });
+document.getElementById('ve-chi-muc').addEventListener('click', () => { location.hash = ''; });
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !e.ctrlKey && !e.metaKey && !e.altKey && document.body.classList.contains('dang-choi')) location.hash = '';
+});
+
+// Hash: #lo = mở game (về màn đang chơi dở), #lo/12 = mở màn 12 (1-based, nếu đã mở khoá).
+// Gọi cả lúc tải trang lẫn khi hash đổi (nút Back, sửa tay URL).
+function theoHash() {
+  const [khoa, so] = location.hash.slice(1).split('/');
+  if (!GAME.some((m) => m.khoa === khoa)) { if (dangMo) dong(); return; }
+  if (dangMo !== khoa) mo(khoa);
+  const n = Number(so);
+  if (so && Number.isInteger(n) && n !== ctrl[khoa].hienTai()) ctrl[khoa].moSo(n);
+  else if (!so || !Number.isInteger(n)) history.replaceState(null, '', `#${khoa}/${ctrl[khoa].hienTai()}`);
+}
+addEventListener('hashchange', theoHash);
 
 // tự đếm, đừng ghi cứng — số màn đổi mỗi lần chạy lại bộ dò
 document.getElementById('dem').textContent =
   `sổ đăng bạ · ${String(GAME.length).padStart(2, '0')} mục · ${GAME.reduce((t, m) => t + m.g.MAN.length, 0)} màn`;
 
 requestAnimationFrame(vongClip);
-const dau = location.hash.slice(1);
-if (GAME.some((m) => m.khoa === dau)) mo(dau);
+theoHash();
 </script>
 </body>
 </html>
