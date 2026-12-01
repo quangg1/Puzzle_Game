@@ -2,6 +2,8 @@
 // VÀ lớp "cảm giác" dùng chung — nội suy chuyển động, hạt bụi, rung, vân nhiễu.
 // Mỗi game chỉ phải lo 4 việc: batDau / buoc / ve / MAN.
 
+import * as skin from './skin.js';
+
 export const HUONG = { len: [0, -1], xuong: [0, 1], trai: [-1, 0], phai: [1, 0] };
 export const TEN_HUONG = ['len', 'xuong', 'trai', 'phai'];
 
@@ -305,6 +307,7 @@ function hoi(msg) {
   return new Promise((ok) => { const id = ++wkId; wkCho.set(id, ok); wk.postMessage({ ...msg, id }); });
 }
 
+const NGUOC = { len: 'xuong', xuong: 'len', trai: 'phai', phai: 'trai' };
 const MUI = { len: '↑', xuong: '↓', trai: '←', phai: '→' };
 const CHU_HUONG = { len: 'lên', xuong: 'xuống', trai: 'sang trái', phai: 'sang phải' };
 
@@ -330,7 +333,8 @@ export function chay(hop, game) {
   elKq.hidden = true;
   elKq.innerHTML = '<p class="kq-sao" data-sao></p><p class="kq-nuoc" data-nuoc></p>'
     + '<div class="kq-nut"><button class="nut" type="button" data-tiep></button>'
-    + '<button class="nut" type="button" data-choilai>Chơi lại</button></div>';
+    + '<button class="nut" type="button" data-choilai>Chơi lại</button>'
+    + '<button class="nut" type="button" data-chiase>Chia sẻ</button></div>';
   elBao.after(elKq);
   const elSao = elKq.querySelector('[data-sao]');
   const elNuoc = elKq.querySelector('[data-nuoc]');
@@ -341,6 +345,7 @@ export function chay(hop, game) {
   let huongCuoi = 'xuong', lucMoMan = performance.now();
   let rungLuc = -1e9, rungManh = 0;
   let baoHienTai = '', loaiHienTai = '';
+  let ketQua = { nuoc: 0, par: null, sao: 1 };     // cho thẻ chia sẻ
   const bui = taoBui();
   const van = khoVan();
   const kho = game.MAN.length;
@@ -374,6 +379,7 @@ export function chay(hop, game) {
     lucMoMan = performance.now();
     bui.xoa();
     bao('');
+    skin.cam('thuong');
     capNhatTin();
     luuCur();
     layPar(soMan);
@@ -470,11 +476,16 @@ export function chay(hop, game) {
     if (!kq) return;
     if (kq.tt === tt) {                              // bị chặn: nói lý do, KHÔNG dò bí (trạng thái không đổi)
       bao(kq.bao || 'Không đi được hướng đó.', kq.loai || 'ket');
+      skin.cam('so', 1500);
       rung(.5);
       ve();
       return;
     }
     lichSu.push(tt);
+    // đổi chiều ngược lại ngay: chóng mặt một nhịp; nuốt được vật: cười
+    if (huong === NGUOC[huongCuoi] && lichSu.length > 1) skin.cam('choang', 900);
+    else if (kq.tt.vat && kq.tt.vat.length < tt.vat.length) skin.cam('cuoi', 800);
+    else skin.cam('thuong');
     huongCuoi = huong;
     chuyen(tt);
     tt = kq.tt;
@@ -492,12 +503,15 @@ export function chay(hop, game) {
     ghiLuu(o);
 
     const cuoi = k + 1 >= kho;
+    skin.cam('thang');
+    ketQua = { nuoc: n, par: null, sao: 1 };
     bao(cuoi ? 'Hết màn!' : 'Qua màn!', 'thang');
     elTiep.textContent = cuoi ? 'Về màn 1' : 'Màn kế →';
     const hien = (par) => {
       if (par == null) { elSao.textContent = ''; elNuoc.textContent = `Xong trong ${n} nước.`; }
       else {
         const s = saoTheoPar(n, par);
+        ketQua = { nuoc: n, par, sao: s };
         elSao.textContent = '★'.repeat(s) + '☆'.repeat(3 - s);
         elSao.setAttribute('aria-label', `${s} sao`);
         elNuoc.textContent = `Xong trong ${n} nước · par ${par}`;
@@ -526,6 +540,7 @@ export function chay(hop, game) {
       if (tt !== dang) { doBi(); return; }
       if (!r) return;                                // Worker không chạy được: im lặng
       const dau = loaiHienTai === 'ket' && baoHienTai ? `${baoHienTai} ` : '';
+      if (r.kq === false) skin.cam('thua');
       if (r.kq === false) bao(`${dau}Bí rồi: không còn đường thắng. Lùi (Z) hoặc chơi lại (R).`, 'ket');
       else if (r.kq === null) bao(`${dau}Chưa chắc còn đường thắng hay không: màn quá lớn để dò hết.`, 'ket');
     });
@@ -544,13 +559,14 @@ export function chay(hop, game) {
     if (!r) bao('Chưa tính được gợi ý trên trình duyệt này.', 'ket');
     else if (r.huong) bao(`Gợi ý: đi ${CHU_HUONG[r.huong]} (${MUI[r.huong]}).`);
     else if (r.trang === 'qua') bao('Chưa chắc: màn quá lớn để tìm gợi ý.', 'ket');
-    else bao('Bí rồi: không còn đường thắng. Lùi (Z) hoặc chơi lại (R).', 'ket');
+    else { skin.cam('thua'); bao('Bí rồi: không còn đường thắng. Lùi (Z) hoặc chơi lại (R).', 'ket'); }
   }
 
   function lui() {
     if (!lichSu.length || xong) return;
     chuyen(tt);
     tt = lichSu.pop();
+    skin.cam('choang', 900);
     bao('');
     capNhatTin();
     doBi();
@@ -591,6 +607,21 @@ export function chay(hop, game) {
 
   elTiep.addEventListener('click', () => dich(soMan + 1));
   elKq.querySelector('[data-choilai]').addEventListener('click', () => moMan(soMan));
+  const nutCs = elKq.querySelector('[data-chiase]');
+  nutCs.addEventListener('click', async () => {
+    const css = getComputedStyle(document.documentElement);
+    const mau = (k, d) => (css.getPropertyValue(k).trim() || d);
+    nutCs.disabled = true;
+    try {
+      const kq = await skin.chiaSe({
+        game: game.ten, man: soMan + 1, ...ketQua,
+        nen: mau('--nen', '#0b0b0d'), sac: mau('--sac', '#c9a227'), muc: mau('--muc', '#f0eee9'),
+        link: `${location.origin}${location.pathname}#${khoaGame}/${soMan + 1}`,
+      });
+      if (kq === 'tai-ve') bao('Đã tải thẻ chia sẻ về máy.', 'thang');
+    } catch { bao('Không tạo được thẻ chia sẻ.', 'ket'); }
+    nutCs.disabled = false;
+  });
 
   for (const nut of hop.querySelectorAll('[data-lam]')) {
     nut.addEventListener('click', () => {

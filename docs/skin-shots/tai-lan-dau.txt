@@ -1,0 +1,11 @@
+10302	assets/skin-game/mac-dinh/01_thuong.webp
+10224	assets/skin-game/mac-dinh/00_chinh.webp
+13624	assets/skin-game/mac-dinh/02_so.webp
+10382	assets/skin-game/mac-dinh/03_cuoi.webp
+14464	assets/skin-game/mac-dinh/04_bi_nuot.webp
+7842	assets/skin-game/mac-dinh/05_bi_tach.webp
+14970	assets/skin-game/mac-dinh/06_chong_mat.webp
+11936	assets/skin-game/mac-dinh/07_thua.webp
+16720	assets/skin-game/mac-dinh/08_thang.webp
+TONG skin-game 110464
+TONG /assets/ 163034

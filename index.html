@@ -66,8 +66,32 @@
     70%, 100% { box-shadow: 0 0 0 9px transparent; }
   }
   #thanh .phai { margin-left: auto; color: var(--mo); }
+  #chon-skin {
+    margin-left: 0; background: none; border: 1px solid var(--ke); border-radius: 50%;
+    width: 44px; height: 44px; padding: 3px; cursor: pointer; display: grid; place-items: center;
+    flex: none;
+  }
+  #chon-skin:hover, #chon-skin[aria-expanded="true"] { border-color: var(--sac); }
+  #chon-skin:focus-visible { outline: 2px solid var(--sac); outline-offset: 2px; }
+  #chon-skin img { width: 34px; height: 34px; object-fit: contain; }
+  body.dang-choi #chon-skin { margin-left: auto; }
+  @media (max-width: 560px) { .san .nhip { flex: 1 1 100%; margin-left: 0; justify-content: space-between; } }
+  @media (max-width: 560px) { #dem { display: none; } #chon-skin { margin-left: auto; } }
+  #skin-ds {
+    position: absolute; right: var(--chen); top: calc(100% + 6px); z-index: 50;
+    display: flex; gap: 6px; padding: 8px; background: var(--nen); border: 1px solid var(--ke);
+    border-radius: 6px; max-width: calc(100vw - 16px);
+  }
+  #skin-ds[hidden] { display: none; }
+  #skin-ds button {
+    width: 56px; min-height: 64px; background: none; border: 1px solid transparent; border-radius: 4px;
+    cursor: pointer; color: var(--mo); font: 500 9px/1.2 var(--may); display: grid; justify-items: center; gap: 2px; padding: 3px 0;
+  }
+  #skin-ds button img { width: 40px; height: 40px; object-fit: contain; }
+  #skin-ds button[aria-checked="true"] { border-color: var(--sac); color: var(--muc); }
+  .non-bc { width: 56px; height: 56px; object-fit: contain; align-self: center; margin-left: -.4rem; }
   #ve-chi-muc {
-    margin-left: auto; background: none; border: 0; cursor: pointer;
+    margin-left: 0; background: none; border: 0; cursor: pointer;
     color: var(--mo); padding: 8px 0; display: none;
   }
   #ve-chi-muc:hover { color: var(--muc); }
@@ -212,6 +236,8 @@
   <span class="cham" aria-hidden="true"></span>
   <span class="dau">BỐN CƠ CHẾ</span>
   <span class="may phai" id="dem"></span>
+  <button id="chon-skin" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Chọn nhân vật"><img alt="" width="36" height="36"></button>
+  <div id="skin-ds" role="menu" hidden></div>
   <button id="ve-chi-muc" class="may" type="button">← về chỉ mục</button>
 </header>
 
@@ -259,6 +285,39 @@ import lo from './game/lo.js';
 import thoiGian from './game/thoi-gian.js';
 import xoay from './game/xoay.js';
 import tachDoi from './game/tach-doi.js';
+import { SKIN, dangDung, dat, bieuCam, duongNon } from './skin.js';
+
+// ── chọn skin + Nón ở góc giao diện ──
+// Ảnh thiếu thì lùi về skin mặc định ngay ở thẻ <img>.
+const anhNon = (img, skin, bc) => {
+  const url = duongNon(bc, skin);
+  if (img.dataset.u === url) return;
+  img.dataset.u = url;
+  img.onerror = () => { img.onerror = null; img.src = duongNon(bc, 'mac-dinh'); };
+  img.src = url;
+};
+const btnSkin = document.getElementById('chon-skin');
+const dsSkin = document.getElementById('skin-ds');
+function veNon() {
+  anhNon(btnSkin.querySelector('img'), dangDung(), 'chinh');
+  for (const i of document.querySelectorAll('.non-bc')) anhNon(i, dangDung(), bieuCam());
+  for (const b of dsSkin.children) b.setAttribute('aria-checked', String(b.dataset.skin === dangDung()));
+}
+for (const [k, ten] of SKIN) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.dataset.skin = k; b.setAttribute('role', 'menuitemradio');
+  b.innerHTML = `<img alt="" loading="lazy"><span>${ten}</span>`;
+  b.firstChild.src = duongNon('chinh', k);
+  b.addEventListener('click', () => { dat(k); dsSkin.hidden = true; btnSkin.setAttribute('aria-expanded', 'false'); });
+  dsSkin.appendChild(b);
+}
+btnSkin.addEventListener('click', (e) => {
+  e.stopPropagation();
+  dsSkin.hidden = !dsSkin.hidden;
+  btnSkin.setAttribute('aria-expanded', String(!dsSkin.hidden));
+});
+document.addEventListener('click', () => { dsSkin.hidden = true; btnSkin.setAttribute('aria-expanded', 'false'); });
+document.addEventListener('non', veNon);
 
 // Mỗi game một bảng màu riêng — mở game nào thì CẢ TRANG mặc màu thế giới đó.
 const GAME = [
@@ -413,6 +472,9 @@ GAME.forEach((m, i) => {
 
   const san = document.querySelector(`[data-san="${m.khoa}"]`);
   san.querySelector('[data-goi]').textContent = m.g.goi;
+  const nonBc = document.createElement('img');
+  nonBc.className = 'non-bc'; nonBc.alt = ''; nonBc.width = 56; nonBc.height = 56;
+  san.querySelector('h2').after(nonBc);
 
   const dieu = san.querySelector('.dieu');
   for (const [lam, nhan, chu] of NUT) {
@@ -496,6 +558,7 @@ document.getElementById('dem').textContent =
 
 requestAnimationFrame(vongClip);
 theoHash();
+veNon();
 </script>
 </body>
 </html>

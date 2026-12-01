@@ -3,6 +3,7 @@
 // Thế giới: sa mạc, cát, đá — thứ rơi xuống hố thì ai cũng biết là mất.
 import { laTuong, tamO, oTron, kep, lerp, muot, nhieu, bongMem, toiGoc, khoi, SANG, anh } from '../nen.js';
 import { MAN } from '../man.js';
+import { anhNon, anhVat, bieuCam } from '../skin.js';
 
 const TROI = '#241910', CAT = [214, 186, 140], DA = [96, 76, 54];
 const HO = '#070503', MEP = '#9c7a4e';
@@ -175,6 +176,20 @@ function ve(ctx, man, tt, g, phu) {
   ctx.fillStyle = sau;
   ctx.beginPath(); ctx.ellipse(hx, hy, r, r * .9, 0, 0, 7); ctx.fill();
 
+  // Skin Nón: chóp nón nhô lên khỏi hố, biểu cảm theo sự kiện. Chỉ phần vẽ; thiếu ảnh thì vẽ đôi mắt cũ.
+  const non = anhNon(tt.vuaNuot && phu.nay - tt.luc < 700 ? 'cuoi' : bieuCam());
+  if (non) {
+    const w = Math.min(r * 3.6, g.o), h = w * non.height / non.width;   // hố nhỏ thì Nón vẫn đủ to để đọc biểu cảm
+    const cy = hy + r * .05;                       // đường mặt đất: phần dưới nó chìm trong hố
+    ctx.save();
+    ctx.beginPath(); ctx.rect(hx - w, hy - h - r * 2, w * 2, h + r * 2 + r * .05);
+    ctx.clip();
+    ctx.drawImage(non, hx - w / 2, cy + r * .35 - h, w, h);
+    ctx.restore();
+    ctx.strokeStyle = MEP; ctx.lineWidth = Math.max(2, r * .22); ctx.lineCap = 'round';   // mép trước hố che chân Nón
+    ctx.beginPath(); ctx.ellipse(hx, hy, r * 1.1, r * .98, 0, .12 * Math.PI, .88 * Math.PI); ctx.stroke();
+  }
+
   // Vành tiến độ quanh miệng hố: nửa vòng sáng = đã ăn 1/2 thứ để lớn thêm.
   ctx.lineWidth = Math.max(2, g.o * .05);
   ctx.lineCap = 'round';
@@ -190,7 +205,7 @@ function ve(ctx, man, tt, g, phu) {
   const [lx, ly] = { len: [0, -1], xuong: [0, 1], trai: [-1, 0], phai: [1, 0] }[phu.huongCuoi] ?? [0, 1];
   const nhay = ((phu.nay % 3600) < 110);
   const cach = r * .4, day = r * .24;
-  for (const ben of [-1, 1]) {
+  for (const ben of (non ? [] : [-1, 1])) {
     const mx = hx + lx * day - ly * cach * ben;
     const my = hy + ly * day * .8 + lx * cach * ben - r * .06;
     if (nhay) {
@@ -297,7 +312,8 @@ const toiHon = (hex, k) => {
 function veVat(ctx, px, py, o, co, mo, chum, kieu = 0) {
   ctx.globalAlpha = mo;
   const s = o * (chum ? .3 : .2 + co * .1);
-  const t = anh(tranhCua(co, chum, kieu));
+  // skin mùa (noel/tết) thay ảnh vật theo cỡ; chum nước giữ nguyên để vẫn nhận ra "−1"
+  const t = (!chum && anhVat('lo', co)) || anh(tranhCua(co, chum, kieu));
   if (t && t.width) {
     // giữ đúng tỉ lệ ảnh; chân vật đặt ở đáy ô, phần cao ló lên trên
     let h = o * CAO[chum ? 'chum' : co], w = h * t.width / t.height;
