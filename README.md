@@ -31,7 +31,7 @@ bộ kiểm bảo đạt mà game chơi lại khác.
 npm run kiem
 ```
 
-Vẽ màn bằng tay là không đáng tin — lần đầu 5/16 màn bị bí. Muốn thêm màn thì để máy
+Vẽ màn bằng tay là không đáng tin — lần đầu 5/16 màn bị bí (lúc mới có 16 màn). Muốn thêm màn thì để máy
 dò, nó tự ghi đè `man.js`:
 
 ```bash
@@ -43,7 +43,7 @@ npm run tim-man
 ```
 index.html        trang chủ + 4 sân chơi, toàn bộ CSS và giao diện
 nen.js            nền chung: đọc màn, phím, lùi nước, nội suy chuyển động, hạt bụi, vân nhiễu
-man.js            40 màn — MÁY SINH, đừng sửa tay
+man.js            80 màn (4 game x 20) — MÁY SINH, đừng sửa tay
 game/*.js         4 cơ chế: mỗi tệp lo batDau / buoc / ve
 scripts/giai.mjs  bộ giải BFS dùng chung cho mọi cơ chế
 ```

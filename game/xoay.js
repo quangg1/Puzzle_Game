@@ -55,7 +55,8 @@ function roi(tt) {
 // bên ấy trước. Không gian trạng thái nhân lên theo vị trí, chứ không còn bó
 // vào đúng 4 hướng xoay — đó là lý do game này trước chỉ nặn ra nổi 10 màn.
 function buoc(man, tt, huong) {
-  if (huong !== 'trai' && huong !== 'phai') return null;
+  if (huong !== 'trai' && huong !== 'phai')
+    return { tt, bao: 'Thùng Hàng chỉ đi ← →. Vuốt ngang hoặc bấm ← →.', loai: 'ket' };
   const chieu = huong === 'phai' ? 1 : -1;
   const ng = tt.vat.find((v) => v.loai === 'nguoi');
   const tx = ng.x + chieu, ty = ng.y;
@@ -67,7 +68,7 @@ function buoc(man, tt, huong) {
     // trèo: ô đích bị chặn, nhưng nóc nó trống và đầu mình cũng trống
     if (!ngoai(tx, ty - 1) && !chan(tx, ty - 1) && !chan(ng.x, ng.y - 1))
       return doiCho(tt, ng, tx, ty - 1, chieu);
-    return null;                                   // kiện cao quá hoặc vách sắt
+    return { tt, bao: 'Kiện cao quá hoặc vách sắt chắn, không trèo được.', loai: 'ket' };   // kiện cao quá hoặc vách sắt
   }
   return nghiengThung(tt, chieu);                  // đụng thành thùng -> lật cả hộp
 }

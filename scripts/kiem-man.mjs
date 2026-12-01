@@ -1,4 +1,4 @@
-// Kiểm cả 16 màn: màn nào cũng phải GIẢI ĐƯỢC, lời giải phải thật sự thắng,
+// Kiểm cả 80 màn (4 game x 20): màn nào cũng phải GIẢI ĐƯỢC, lời giải phải thật sự thắng,
 // và không màn nào (trừ màn dạy luật) được dễ quá.
 // Chạy: node scripts/kiem-man.mjs
 import assert from 'node:assert';
@@ -38,5 +38,5 @@ for (const game of GAME) {
 }
 
 console.table(bang);
-assert.ok(hong === 0, `${hong}/16 màn chưa đạt — xem cột Kết luận`);
+assert.ok(hong === 0, `${hong}/${bang.length} màn chưa đạt — xem cột Kết luận`);
 console.log(`${bang.length}/${bang.length} màn giải được.`);

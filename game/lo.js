@@ -38,7 +38,7 @@ const soLoi = (man, x, y) =>
 function buoc(man, tt, huong) {
   const [dx, dy] = { len: [0, -1], xuong: [0, 1], trai: [-1, 0], phai: [1, 0] }[huong];
   const nx = tt.x + dx, ny = tt.y + dy;
-  if (laTuong(man, nx, ny)) return null;
+  if (laTuong(man, nx, ny)) return { tt, bao: 'Có tường chắn, không đi được.', loai: 'ket' };
 
   const loi = soLoi(man, nx, ny), co = coHo(tt);
   if (loi < co)

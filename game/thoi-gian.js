@@ -20,7 +20,7 @@ function batDau(man) {
 function buoc(man, tt, huong) {
   const [dx, dy] = BUOC[huong];
   const nx = tt.x + dx, ny = tt.y + dy;
-  if (laTuong(man, nx, ny)) return null;
+  if (laTuong(man, nx, ny)) return { tt, bao: 'Có tường chắn, không đi được.', loai: 'ket' };
   if (tt.ma.has(`${nx},${ny}`))
     return { tt, bao: 'Bản thân cũ đang đứng đó.', loai: 'ket' };
 

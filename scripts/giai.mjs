@@ -6,8 +6,8 @@ export const TEN_HUONG = ['len', 'xuong', 'trai', 'phai'];
 import { khoa } from '../nen.js';
 export { khoa };
 
-export function giai(game, man, capNut = 600000) {
-  const dau = game.batDau(man);
+export function giai(game, man, capNut = 600000, dauVao = null) {
+  const dau = dauVao ?? game.batDau(man);
   const hang = [[dau, []]];
   const daXet = new Set([khoa(dau)]);
   let i = 0;
@@ -15,7 +15,7 @@ export function giai(game, man, capNut = 600000) {
     const [tt, duong] = hang[i++];
     for (const h of TEN_HUONG) {
       const kq = game.buoc(man, tt, h);
-      if (!kq) continue;
+      if (!kq || kq.tt === tt) continue;           // null hoặc đứng yên (bị chặn)
       if (kq.thang) return { duong: [...duong, h], nut: daXet.size };
       const k = khoa(kq.tt);
       if (daXet.has(k)) continue;
@@ -51,7 +51,7 @@ export function docDoHoc(game, man, capNut = 150000) {
     const tiep = [];
     for (const h of TEN_HUONG) {
       const kq = game.buoc(man, tt, h);
-      if (!kq) { tiep.push({ h, k: null, thang: false }); continue; }
+      if (!kq || kq.tt === tt) { tiep.push({ h, k: null, thang: false }); continue; }
       if (kq.thang) { tiep.push({ h, k: null, thang: true }); if (!thangTu) thangTu = { k, h }; continue; }
       const k2 = khoa(kq.tt);
       if (!nut.has(k2)) {
@@ -113,7 +113,7 @@ export function diLai(game, man, duong) {
   const chuoi = [tt];
   for (const h of duong) {
     const kq = game.buoc(man, tt, h);
-    if (!kq) return { loi: 'nước đi không hợp lệ' };
+    if (!kq || kq.tt === tt) return { loi: 'nước đi không hợp lệ' };
     tt = kq.tt;
     chuoi.push(tt);
     if (kq.thang) return { chuoi, thang: true };
