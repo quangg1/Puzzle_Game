@@ -44,4 +44,7 @@ Nhánh local `logic-fix`. Không push. Ảnh gốc trong `assets\nhan-vat*`, `as
 
 Xem `git log --oneline` ở cuối mục này khi commit xong:
 
-COMMITS_PLACEHOLDER
+```n41ed538 Gß║»n skin N├│n (mß║╖c ─æß╗ïnh, Noel, Tß║┐t, Cß╗º Mß║»m, B├ính Ch╞░ng): chß╗ìn skin, biß╗âu cß║úm, Hß╗æ Sß╗Ñt, thß║╗ chia sß║╗
+50389cd Th├¬m scripts/thu-logic.mjs (thß╗¡ Playwright) v├á LOGIC_FIX_REPORT
+f7e1616 L╞░u tiß║┐n ─æß╗Ö + hash #game/m├án, lß╗ìc Ctrl/Meta/Alt, m├án thß║»ng c├│ sao v├á n├║t, gß╗úi ├╜ v├á d├▓ b├¡ ß╗ƒ Worker, Tia S├⌐t b├ío nhß║¡p tia v├á ─æß║┐m tia/chß║Ñu
+```
