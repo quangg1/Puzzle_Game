@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Hố Sụt — nuốt cả thị trấn</title>
+<style>
+  :root { --muc: #2d2418; --sac: #f2c46d; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe6f5; font-family: system-ui, "Segoe UI", sans-serif; color: var(--muc); }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  .phu { position: fixed; pointer-events: none; }
+  #dongHo { top: 14px; left: 50%; transform: translateX(-50%); font: 800 30px/1 system-ui; color: #fff;
+    background: rgba(30,24,16,.55); padding: 8px 18px; border-radius: 99px; letter-spacing: .04em; }
+  #dongHo.gap { background: #e85d5d; }
+  #cuaToi { top: 14px; left: 14px; background: rgba(255,255,255,.88); padding: 10px 14px; border-radius: 14px; font-weight: 700; }
+  #cuaToi b { font-size: 26px; }
+  #bang { top: 14px; right: 14px; background: rgba(255,255,255,.88); padding: 10px 12px; border-radius: 14px; min-width: 190px; font-size: 14px; }
+  #bang div { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+  #bang i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  #bang span { flex: 1; } #bang em { font-style: normal; font-weight: 700; }
+  #bang .toi { font-weight: 800; }
+  #bang .chet { opacity: .4; }
+  .nhan { position: fixed; transform: translate(-50%, -100%); pointer-events: none; font: 700 13px system-ui; color: #fff;
+    text-shadow: 0 1px 3px rgba(0,0,0,.7); white-space: nowrap; }
+  #bao { left: 50%; top: 22%; transform: translateX(-50%); font: 800 26px system-ui; color: #fff;
+    text-shadow: 0 2px 8px rgba(0,0,0,.5); text-align: center; transition: opacity .3s; opacity: 0; }
+  #nhoCo { left: 50%; bottom: 20px; transform: translateX(-50%); background: rgba(30,24,16,.55); color: #fff;
+    padding: 7px 14px; border-radius: 99px; font-size: 14px; }
+  .man { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(191,230,245,.55); backdrop-filter: blur(3px); }
+  .the { background: #fffaf0; border-radius: 22px; padding: 28px 32px; max-width: 460px; width: calc(100% - 32px);
+    box-shadow: 0 20px 60px rgba(40,30,10,.25); text-align: center; }
+  .the h1 { margin: 0 0 6px; font-size: 44px; letter-spacing: -.02em; }
+  .the p { margin: 8px 0; line-height: 1.5; color: #5a4a35; }
+  .the table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+  .the td { padding: 5px 4px; border-bottom: 1px solid #eee3cc; text-align: left; }
+  .the td:last-child { text-align: right; font-weight: 700; }
+  .the .toi td { background: #fff1c9; }
+  button { font: 800 18px system-ui; border: 0; border-radius: 99px; padding: 13px 34px; margin: 6px; cursor: pointer;
+    background: var(--muc); color: #fff; }
+  button.phu2 { background: #eee3cc; color: var(--muc); }
+  .phim { font-size: 13px; color: #8a7a60; }
+  kbd { background: #eee3cc; border-radius: 5px; padding: 1px 6px; font: inherit; }
+</style>
+</head>
+<body>
+<canvas id="khung"></canvas>
+<div id="dongHo" class="phu">2:00</div>
+<div id="cuaToi" class="phu">Điểm <b id="diem">0</b></div>
+<div id="bang" class="phu"></div>
+<div id="bao" class="phu"></div>
+<div id="nhoCo" class="phu"></div>
+<div id="nhanDs"></div>
+
+<div class="man" id="moDau">
+  <div class="the">
+    <h1>Hố Sụt</h1>
+    <p>Bạn là một cái hố. Nuốt đồ để to ra, rồi nuốt cả thị trấn.</p>
+    <p>Hố to hơn hẳn thì nuốt được hố nhỏ — kể cả bạn.<br>Sau <b>2 phút</b>, hố nhiều điểm nhất thắng.</p>
+    <button id="choi">Chơi</button>
+    <p class="phim">Rê chuột hoặc <kbd>W A S D</kbd> / <kbd>←↑↓→</kbd> · trên điện thoại: vuốt giữ</p>
+    <p class="phim"><a href="../">← về bốn game</a></p>
+  </div>
+</div>
+<div class="man" id="ketThuc" hidden>
+  <div class="the">
+    <h1 id="kq">Hạng 1!</h1>
+    <table id="bangCuoi"></table>
+    <button id="lai">Chơi lại</button>
+    <button class="phu2" onclick="location.href='../'">Về bốn game</button>
+  </div>
+</div>
+
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<script type="module">
+import { taoTran, capNhat, bangXep, THOI_GIAN, LOAI } from './luat.js';
+import { taoCanh } from './ve.js';
+
+const khung = document.getElementById('khung');
+const canh = taoCanh(khung);
+const $ = (id) => document.getElementById(id);
+addEventListener('resize', canh.coLai); canh.coLai();
+
+// ── tiếng: tự sinh, không tệp âm thanh ──────────────────────────────────────
+let am = null;
+function tieng(gia, to = false) {
+  if (!am) return;
+  const t = am.currentTime;
+  const o = am.createOscillator(), g = am.createGain();
+  const cao = 900 / (1 + Math.sqrt(gia) * .45);
+  o.type = 'triangle';
+  o.frequency.setValueAtTime(cao, t);
+  o.frequency.exponentialRampToValueAtTime(cao * .45, t + .16 + gia * .004);
+  g.gain.setValueAtTime(Math.min(.28, .07 + gia * .004) * (to ? 1.6 : 1), t);
+  g.gain.exponentialRampToValueAtTime(.0001, t + .22 + gia * .006);
+  o.connect(g).connect(am.destination);
+  o.start(t); o.stop(t + .5);
+}
+
+// ── điều khiển ──────────────────────────────────────────────────────────────
+const dk = { x: 0, z: 0 };
+const phim = new Set();
+let chuot = null, cham = null;
+addEventListener('keydown', (e) => { phim.add(e.key.toLowerCase()); if (e.key.startsWith('Arrow')) e.preventDefault(); });
+addEventListener('keyup', (e) => phim.delete(e.key.toLowerCase()));
+khung.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse') chuot = [e.clientX, e.clientY];
+  else if (cham) cham.nay = [e.clientX, e.clientY];
+});
+khung.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') cham = { dau: [e.clientX, e.clientY], nay: [e.clientX, e.clientY] }; });
+addEventListener('pointerup', () => { cham = null; });
+khung.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') chuot = null; });
+
+function docDieuKhien(tran) {
+  let x = 0, z = 0;
+  if (phim.has('a') || phim.has('arrowleft')) x--;
+  if (phim.has('d') || phim.has('arrowright')) x++;
+  if (phim.has('w') || phim.has('arrowup')) z--;
+  if (phim.has('s') || phim.has('arrowdown')) z++;
+  if (x || z) { dk.x = x; dk.z = z; return; }
+  if (cham) {                                     // cần gạt ảo: từ chỗ chạm đầu tiên
+    dk.x = (cham.nay[0] - cham.dau[0]) / 60; dk.z = (cham.nay[1] - cham.dau[1]) / 60; return;
+  }
+  if (chuot) {                                    // hướng từ hố tới con chuột
+    const h = tran.ho[0];
+    const p = canh.lenManHinh(h.x, 0, h.z);
+    const dx = chuot[0] - p.x, dy = chuot[1] - p.y, d = Math.hypot(dx, dy);
+    const can = 30 + h.rv * 6;
+    if (d < 12) { dk.x = dk.z = 0; return; }
+    dk.x = dx / Math.max(d, can); dk.z = dy / Math.max(d, can);
+    return;
+  }
+  dk.x = dk.z = 0;
+}
+
+// ── nhãn tên, bảng xếp hạng, lời báo ───────────────────────────────────────
+const nhan = new Map();
+function veNhan(tran) {
+  for (const h of tran.ho) {
+    let el = nhan.get(h.id);
+    if (!el) { el = document.createElement('div'); el.className = 'nhan'; $('nhanDs').appendChild(el); nhan.set(h.id, el); }
+    el.style.display = h.song ? '' : 'none';
+    if (!h.song) continue;
+    const p = canh.lenManHinh(h.x, 0, h.z + h.rv * 1.05);
+    el.style.left = p.x + 'px'; el.style.top = (p.y + 22) + 'px';
+    el.textContent = h.ten;
+    el.style.color = h.mau;
+  }
+}
+let lanBang = 0;
+function veBang(tran) {
+  const ds = bangXep(tran);
+  $('bang').innerHTML = ds.map((h, i) => `<div class="${h.laNguoi ? 'toi' : ''} ${h.song ? '' : 'chet'}">
+    <span>${i + 1}.</span><i style="background:${h.mau}"></i><span>${h.ten}</span><em>${h.diem}</em></div>`).join('');
+  const toi = tran.ho[0];
+  $('diem').textContent = toi.diem;
+  // vật to nhất đang nuốt được: để người chơi biết mình đã tới đâu
+  const lot = Object.entries(LOAI).filter(([, l]) => l.s <= toi.rv * .92).sort((a, b) => b[1].s - a[1].s)[0];
+  const TEN = { non: 'nón giao thông', voi: 'vòi nước', thungRac: 'thùng rác', nguoi: 'người', cayNho: 'bụi cây',
+    den: 'cột đèn', rao: 'hàng rào', ghe: 'ghế', cay: 'cây', xe: 'xe hơi', xeTai: 'xe tải', thapNuoc: 'tháp nước',
+    nha: 'nhà', cuaHang: 'cửa hàng', toa: 'tòa nhà' };
+  const ke = Object.entries(LOAI).filter(([, l]) => l.s > toi.rv * .92).sort((a, b) => a[1].s - b[1].s)[0];
+  $('nhoCo').textContent = `Nuốt được tới: ${TEN[lot[0]]}` + (ke ? ` · tiếp theo: ${TEN[ke[0]]}` : ' · nuốt được tất cả!');
+}
+let hetBao = 0;
+function bao(chu, giay = 1.6) { $('bao').innerHTML = chu; $('bao').style.opacity = 1; hetBao = performance.now() + giay * 1000; }
+
+// ── vòng chơi ───────────────────────────────────────────────────────────────
+let tran = null, truoc = 0, chay = false;
+function batDau() {
+  tran = taoTran({ hat: Date.now() % 1e9, soBot: 5 });
+  canh.batDauLai(tran, 0);
+  $('moDau').hidden = true; $('ketThuc').hidden = true;
+  chay = true; truoc = performance.now();
+  bao('Nuốt đi!', 1.2);
+}
+
+function khung1(nay) {
+  requestAnimationFrame(khung1);
+  if (!tran) return;
+  const dt = Math.min(.05, (nay - truoc) / 1000); truoc = nay;
+  if (chay) {
+    docDieuKhien(tran);
+    capNhat(tran, dt, dk);
+    for (const s of tran.suKien) {
+      if (s.loai === 'an' && s.ho === 0) { tieng(s.gia); canh.nay(0); if (s.gia >= 26) canh.rung(.5 + s.gia / 120); }
+      if (s.loai === 'an' && s.gia >= 55) { const h = tran.ho[s.ho]; if (!h.laNguoi) bao(`${h.ten} nuốt một ${s.gia >= 120 ? 'tòa nhà' : 'cửa hàng'}!`, 1.2); }
+      if (s.loai === 'nuotHo') {
+        const a = tran.ho[s.ho], b = tran.ho[s.nan];
+        if (a.laNguoi) { bao(`Bạn nuốt <span style="color:${b.mau}">${b.ten}</span>! +${s.gia}`); tieng(60, true); canh.rung(1); }
+        else if (b.laNguoi) { bao(`Bạn bị <span style="color:${a.mau}">${a.ten}</span> nuốt!<br><small>hiện lại sau 3 giây</small>`, 2.6); canh.rung(1.2); }
+      }
+      if (s.loai === 'het') ketThuc();
+    }
+    tran.suKien.length = 0;
+    const con = Math.ceil(THOI_GIAN - tran.t);
+    $('dongHo').textContent = `${Math.floor(con / 60)}:${String(con % 60).padStart(2, '0')}`;
+    $('dongHo').classList.toggle('gap', con <= 10);
+  }
+  if (nay - lanBang > 250) { veBang(tran); lanBang = nay; }
+  if (hetBao && nay > hetBao) { $('bao').style.opacity = 0; hetBao = 0; }
+  canh.ve(tran, 0, dt, nay);
+  veNhan(tran);
+}
+requestAnimationFrame(khung1);
+
+function ketThuc() {
+  chay = false;
+  const ds = bangXep(tran);
+  const hang = ds.findIndex((h) => h.laNguoi) + 1;
+  $('kq').textContent = hang === 1 ? 'Bạn thắng! 🏆' : `Hạng ${hang} / ${ds.length}`;
+  $('bangCuoi').innerHTML = ds.map((h, i) => `<tr class="${h.laNguoi ? 'toi' : ''}"><td>${i + 1}. <span style="color:${h.mau}">●</span> ${h.ten}</td>
+    <td>nuốt ${h.an} · ${h.nuotHo} hố</td><td>${h.diem}</td></tr>`).join('');
+  $('ketThuc').hidden = false;
+}
+
+function moAm() { if (!am) { try { am = new AudioContext(); } catch { am = null; } } }
+$('choi').onclick = () => { moAm(); batDau(); };
+$('lai').onclick = () => { moAm(); batDau(); };
+
+// màn mở đầu vẫn cho thấy thị trấn phía sau
+tran = taoTran({ hat: 7, soBot: 5 });
+canh.batDauLai(tran, 0);
+</script>
+</body>
+</html>
